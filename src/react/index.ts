@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 export { SymphonyProvider, useConductor } from "./SymphonyProvider";
 export { useSection, useSelector } from "./hooks";
 export { SymphonyScript } from "./SymphonyScript";
