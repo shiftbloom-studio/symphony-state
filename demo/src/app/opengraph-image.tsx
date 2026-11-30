@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 import { ImageResponse } from "next/og";
 import { bloomSvgString } from "@/components/brand/BloomMark";
 

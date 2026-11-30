@@ -101,7 +101,7 @@ export const Hero = () => {
             </dl>
           </div>
           <figcaption className="mt-3 font-mono text-xs text-text-muted">
-            React 19 · TypeScript · AGPL-3.0-or-later
+            React 19 · TypeScript · MIT
           </figcaption>
         </figure>
       </div>

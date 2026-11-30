@@ -79,4 +79,4 @@ Issues, comments and pull requests that an agent wrote and posted on its own, wi
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the [AGPL-3.0-or-later](./LICENSE).
+By contributing, you agree that your contributions are licensed under the [MIT](./LICENSE).

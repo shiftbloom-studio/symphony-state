@@ -15,7 +15,7 @@ export const Footer = () => (
         <a href="https://github.com/shiftbloom-studio/symphony-state" className="brand-link">
           symphony-state
         </a>{" "}
-        · AGPL-3.0-or-later
+        · MIT
       </p>
       <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2 md:col-span-3 md:justify-end">
         <Link href="/imprint" className="brand-link">Imprint</Link>

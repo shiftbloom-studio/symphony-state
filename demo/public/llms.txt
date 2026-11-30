@@ -5,7 +5,7 @@
 - Install: `npm install @shiftbloom-studio/symphony-state`
 - Source and full README: https://github.com/shiftbloom-studio/symphony-state
 - Package: https://www.npmjs.com/package/@shiftbloom-studio/symphony-state
-- License: AGPL-3.0-or-later (versions up to 0.1.2 were Apache-2.0). Made by shiftbloom studio: https://shiftbloom.studio
+- License: MIT (versions up to 0.1.2 were Apache-2.0). Made by shiftbloom studio: https://shiftbloom.studio
 
 ## Entry points
 

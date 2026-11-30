@@ -16,7 +16,7 @@
     "type": "git",
     "url": "git+https://github.com/shiftbloom-studio/symphony-state.git"
   },
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "author": "",
   "publishConfig": {
     "access": "public",

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 import type { Metadata } from "next";
 
 export const siteName = "Symphony State";
@@ -57,7 +57,7 @@ export function structuredData() {
         codeRepository: repoUrl,
         programmingLanguage: "TypeScript",
         runtimePlatform: "React 18 or newer",
-        license: "https://www.gnu.org/licenses/agpl-3.0.html",
+        license: "https://opensource.org/licenses/MIT",
         sameAs: [repoUrl, npmUrl],
         publisher: org,
       },
