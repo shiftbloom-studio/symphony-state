@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Patch Changes
+
+- e4d0e93: Relicensed under the MIT License (was AGPL-3.0-or-later).
+
 ## 0.2.0
 
 ### Minor Changes
