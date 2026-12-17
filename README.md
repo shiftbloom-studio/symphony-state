@@ -38,6 +38,10 @@ Symphony State focuses on **coordination**:
 npm install @shiftbloom-studio/symphony-state
 ```
 
+Requires Node.js 24 or newer (CI runs 24 and 26) and React 18 or newer for the `/react` and
+`/devtools` entry points. `zustand`, `redux` and `@tanstack/query-core` are optional peer
+dependencies, needed only for the matching adapters.
+
 ---
 
 ## Quickstart (AtomAdapter + React)
@@ -268,10 +272,13 @@ import { SymphonyScript } from "@shiftbloom-studio/symphony-state/react";
 | `createExternalStoreAdapter(store)` | Wrap an external get/set/subscribe store.      |
 | `createUrlParamsAdapter(options)`   | Sync with URL search params.                   |
 | `createStorageSink(options)`        | Persist section values to storage.             |
+| `createZustandAdapter(store)`       | Wrap a Zustand store (`/adapters/zustand`).    |
+| `createReduxAdapter(store, options)` | Wrap a slice of a Redux store (`/adapters/redux`). |
+| `createQueryAdapter(options)`       | Wrap a TanStack Query cache entry (`/adapters/query`). |
 | `SymphonyProvider`                  | React context provider.                        |
 | `useSection(key)`                   | React hook for section read/write.             |
 | `useSelector(key, selector)`        | Selector hook with equality.                   |
-| `createSymphony(config)`            | Typed helper that wires a conductor and hooks. |
+| `createSymphony(config)`            | Typed helper that wires a conductor and hooks (`/react`). |
 | `SymphonyDevTools`                  | Optional devtools panel.                       |
 
 ---
