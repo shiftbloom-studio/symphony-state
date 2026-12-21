@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import React, { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ConductorSnapshot } from "../core/types";
 import { useConductor } from "../react/SymphonyProvider";
 
 const truncate = (value: unknown, limit = 120) => {
@@ -16,6 +17,16 @@ const truncate = (value: unknown, limit = 120) => {
 export type SymphonyDevToolsProps = {
   maxTransactions?: number;
   redact?: (value: unknown, key: string) => unknown;
+};
+
+const isSameSnapshot = (a: ConductorSnapshot, b: ConductorSnapshot) => {
+  const keys = Object.keys(b.sections);
+  return (
+    keys.length === Object.keys(a.sections).length &&
+    keys.every((key) => key in a.sections && Object.is(a.sections[key], b.sections[key])) &&
+    a.transactions.length === b.transactions.length &&
+    a.transactions.every((transaction, index) => transaction === b.transactions[index])
+  );
 };
 
 export const SymphonyDevTools = ({
@@ -40,7 +51,16 @@ export const SymphonyDevTools = ({
     [conductor]
   );
 
-  const getSnapshot = useCallback(() => conductor.getSnapshot(), [conductor]);
+  // The conductor builds a new snapshot on every call, but React needs the same object
+  // back for as long as nothing changed.
+  const cachedRef = useRef(lastSnapshotRef.current);
+  const getSnapshot = useCallback(() => {
+    const next = conductor.getSnapshot();
+    if (!isSameSnapshot(cachedRef.current, next)) {
+      cachedRef.current = next;
+    }
+    return cachedRef.current;
+  }, [conductor]);
 
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
