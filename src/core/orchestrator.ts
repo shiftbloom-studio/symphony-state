@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isSameValue } from "./equality";
 import type {
   InstrumentDefinition,
   OrchestratedAdapter,
@@ -164,13 +165,24 @@ export const createOrchestratedAdapter = <T,>(
 
   let resolved: ResolutionState<T> | undefined;
 
+  // The optimistic value starts as a copy of the first instrument and follows it.
+  // A write makes it independent, and the next change in a source retires it, so
+  // that the regular precedence decides again.
+  let optimisticPhase: "following" | "written" | "retired" = "following";
+  let writing = false;
+
+  const isStale = (instrument: InstrumentState<T>) =>
+    (instrument.id === optimisticId &&
+      instrument.source === undefined &&
+      optimisticPhase === "retired") ||
+    (typeof instrument.staleAfterMs === "number" &&
+      now() - instrument.updatedAt > instrument.staleAfterMs);
+
   const computeResolved = (reason: ReconcileContext<T>["reason"]) => {
     const values: Record<string, T> = {};
     const meta: Record<string, ReconcileContext<T>["meta"][string]> = {};
     instruments.forEach((instrument) => {
-      const stale =
-        typeof instrument.staleAfterMs === "number" &&
-        now() - instrument.updatedAt > instrument.staleAfterMs;
+      const stale = isStale(instrument);
       values[instrument.id] = instrument.value;
       meta[instrument.id] = {
         priority: instrument.priority,
@@ -207,6 +219,16 @@ export const createOrchestratedAdapter = <T,>(
       return;
     }
     const previous = resolved?.value;
+    // Stores also notify when nothing changed here (a refetch that starts, another
+    // Redux slice). Those must not end an optimistic update.
+    if (!writing && !isSameValue(state.value, value)) {
+      const optimistic = instruments.get(optimisticId);
+      if (optimisticPhase === "following" && id === config.instruments[0].id && optimistic) {
+        optimistic.value = value;
+      } else {
+        optimisticPhase = "retired";
+      }
+    }
     state.value = value;
     state.updatedAt = now();
     computeResolved("source-update");
@@ -232,9 +254,11 @@ export const createOrchestratedAdapter = <T,>(
     const unsubscribe = source.subscribe(() => {
       notified = true;
     });
+    writing = true;
     try {
       source.set(next);
     } finally {
+      writing = false;
       unsubscribe();
     }
     // Some sources (URL params, for one) do not report their own writes.
@@ -251,6 +275,7 @@ export const createOrchestratedAdapter = <T,>(
       if (optimistic) {
         optimistic.value = next;
         optimistic.updatedAt = now();
+        optimisticPhase = "written";
       }
     }
 
@@ -295,6 +320,7 @@ export const createOrchestratedAdapter = <T,>(
       if (optimistic) {
         optimistic.value = next;
         optimistic.updatedAt = now();
+        optimisticPhase = "written";
       }
     }
 
@@ -338,15 +364,12 @@ export const createOrchestratedAdapter = <T,>(
 
   const getSnapshot = (): OrchestratorSnapshot<T> => {
     const snapshot = buildSnapshot(instruments, resolved);
-    const nowValue = now();
     Object.keys(snapshot.sources).forEach((key) => {
       const instrument = instruments.get(key);
       if (!instrument) {
         return;
       }
-      snapshot.sources[key].stale =
-        typeof instrument.staleAfterMs === "number" &&
-        nowValue - instrument.updatedAt > instrument.staleAfterMs;
+      snapshot.sources[key].stale = isStale(instrument);
     });
     return snapshot;
   };

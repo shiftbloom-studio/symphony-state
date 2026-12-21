@@ -111,6 +111,8 @@ const postSection = defineSection({
 
 **Precedence** is decided by `priority` and `updatedAt`, with staleness protection. By default, the highest priority, freshest instrument wins. You can override reconciliation with a custom `reconcile` function.
 
+**With `optimistic: true`**, a write is shown right away, whatever the priorities say. It holds until a source changes, for example when the server answers; from then on precedence decides again. An answer that leaves the source's value unchanged does not end it, so roll back a rejected write by setting the old value. In the example above, a written `draft` outranks the server. Give the server the higher priority, or the draft a `staleAfterMs`, if the server's answer should win.
+
 ---
 
 ## Smart Reconciliation
