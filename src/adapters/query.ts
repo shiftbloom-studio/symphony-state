@@ -13,9 +13,23 @@ export type QueryAdapterOptions = {
 };
 
 export const createQueryAdapter = <T>(options: QueryAdapterOptions): SourceAdapter<T> => {
+  const client = options.queryClient as QueryClientLike & {
+    getQueryState?: (key: unknown) => unknown;
+  };
+  let last: T | undefined;
+
   return {
     kind: "query",
-    get: () => options.queryClient.getQueryData(options.queryKey) as T,
+    get: () => {
+      const data = client.getQueryData(options.queryKey) as T;
+      // Entries without observers are garbage collected. Keep the last data then,
+      // the same way a mounted query keeps showing it.
+      if (data === undefined && client.getQueryState?.(options.queryKey) === undefined) {
+        return last as T;
+      }
+      last = data;
+      return data;
+    },
     set: (next) => {
       options.queryClient.setQueryData(options.queryKey, next);
     },

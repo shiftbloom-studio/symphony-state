@@ -31,7 +31,26 @@ const defaultSubscribe = (cb: Subscriber): Unsubscribe => {
   }
   const handler = () => cb();
   window.addEventListener("popstate", handler);
-  return () => window.removeEventListener("popstate", handler);
+
+  // `popstate` stays silent for pushState and replaceState, which is how routers
+  // navigate. The Navigation API reports those too, where the browser has it.
+  const navigation = (window as { navigation?: EventTarget }).navigation;
+  let active = true;
+  // Routers may navigate while React is committing, so report right after that.
+  const deferred = () => {
+    queueMicrotask(() => {
+      if (active) {
+        cb();
+      }
+    });
+  };
+  navigation?.addEventListener("currententrychange", deferred);
+
+  return () => {
+    active = false;
+    window.removeEventListener("popstate", handler);
+    navigation?.removeEventListener("currententrychange", deferred);
+  };
 };
 
 export const createUrlParamsAdapter = <T>(
@@ -41,10 +60,29 @@ export const createUrlParamsAdapter = <T>(
   const setParams = options.setSearchParams ?? defaultSetParams;
   const subscribe = options.subscribe ?? defaultSubscribe;
 
+  // Reuse the parsed value until the params change, so that navigations which leave
+  // them alone are not mistaken for an update.
+  let cached: { search: string; value: T } | undefined;
+
   return {
     kind: options.kind ?? "url",
-    get: () => options.parse(getParams()),
-    set: (next) => setParams(options.serialize(next)),
+    get: () => {
+      const params = getParams();
+      const search = params.toString();
+      if (cached?.search !== search) {
+        cached = { search, value: options.parse(params) };
+      }
+      return cached.value;
+    },
+    set: (next) => {
+      const params = options.serialize(next);
+      const search = params.toString();
+      setParams(params);
+      // A router may apply the write later; until then the old params still count.
+      if (getParams().toString() === search) {
+        cached = { search, value: next };
+      }
+    },
     subscribe
   };
 };
