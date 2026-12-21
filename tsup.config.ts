@@ -5,7 +5,8 @@ const shared = {
   dts: true,
   sourcemap: true,
   treeshake: true,
-  splitting: false,
+  // `/react` and `/devtools` have to share one React context, so shared code goes into chunks.
+  splitting: true,
   minify: false
 } as const;
 
