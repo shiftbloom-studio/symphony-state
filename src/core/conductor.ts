@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isSameValue } from "./equality";
 import { createScheduler } from "./scheduler";
 import type {
   Conductor,
@@ -58,30 +59,6 @@ const now = () => Date.now();
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
-
-const isPlain = (value: unknown): value is Record<string, unknown> => {
-  if (!isObject(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === Array.prototype || proto === null;
-};
-
-// Sources may build a new object on every read (a Redux `select`, a URL `parse`).
-// Comparing one level deep keeps those from looking like a change each time.
-const isSameValue = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b)) {
-    return true;
-  }
-  if (!isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b)) {
-    return false;
-  }
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && Object.is(a[key], b[key]))
-  );
-};
 
 const mergeUpdates = (previous: Update | undefined, next: Update): Update => {
   if (
