@@ -37,6 +37,7 @@ const readPersist = <T,>(config: PersistConfig<T>): T | undefined => {
 type SectionState<T> = {
   key: string;
   adapter?: SourceAdapter<T>;
+  unsubscribe?: () => void;
   subscribers: Set<Subscriber>;
   dependsOn: string[];
   persist?: PersistConfig<T>;
@@ -57,6 +58,42 @@ const now = () => Date.now();
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
+
+const isPlain = (value: unknown): value is Record<string, unknown> => {
+  if (!isObject(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === Array.prototype || proto === null;
+};
+
+// Sources may build a new object on every read (a Redux `select`, a URL `parse`).
+// Comparing one level deep keeps those from looking like a change each time.
+const isSameValue = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (!isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b)) {
+    return false;
+  }
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && Object.is(a[key], b[key]))
+  );
+};
+
+const mergeUpdates = (previous: Update | undefined, next: Update): Update => {
+  if (
+    !previous ||
+    next.type === "set" ||
+    !isObject(previous.value) ||
+    !isObject(next.value)
+  ) {
+    return next;
+  }
+  return { type: previous.type, value: { ...previous.value, ...next.value } };
+};
 
 const createDependencyOrder = (dependencies: Map<string, string[]>) => {
   const indegree = new Map<string, number>();
@@ -134,6 +171,7 @@ export const createConductor = (config: ConductorConfig): Conductor => {
   const effects = new Set<EffectDefinition>();
   const dependencies = new Map<string, string[]>();
   const scheduler = createScheduler(config.scheduler);
+  let transactionDepth = 0;
   const transactionHistory: TransactionInfo[] = [];
   const transactionHistoryLimit = config.transactionHistoryLimit ?? 20;
 
@@ -218,6 +256,20 @@ export const createConductor = (config: ConductorConfig): Conductor => {
 
   const order = createDependencyOrder(dependencies);
 
+  // Sections whose source reported a change that has not been read yet.
+  const changedSources = new Set<string>();
+  // Also true during setup, so that sources reacting to hydration only mark themselves.
+  let committing = true;
+
+  for (const [key, state] of sections) {
+    state.unsubscribe = state.adapter?.subscribe(() => {
+      changedSources.add(key);
+      if (transactionDepth === 0) {
+        commit();
+      }
+    });
+  }
+
   for (const [key, state] of sections) {
     if (bootstrapValues && key in bootstrapValues) {
       const value = bootstrapValues[key] as typeof state.value;
@@ -230,15 +282,17 @@ export const createConductor = (config: ConductorConfig): Conductor => {
     }
   }
 
-  const stagedChanges = new Set<string>();
   const pendingNotifications = new Set<string>();
   let scheduled = false;
-  let transactionDepth = 0;
   let lastTransactionLabel: string | undefined;
 
   const notifySubscribers = () => {
     scheduled = false;
-    for (const key of pendingNotifications) {
+    // Take the keys out first: a subscriber may change a section that was already
+    // notified in this round, and that change needs a round of its own.
+    const keys = [...pendingNotifications];
+    pendingNotifications.clear();
+    for (const key of keys) {
       const state = sections.get(key);
       if (!state) {
         continue;
@@ -247,7 +301,6 @@ export const createConductor = (config: ConductorConfig): Conductor => {
         subscriber();
       }
     }
-    pendingNotifications.clear();
   };
 
   const scheduleNotify = (keys: string[]) => {
@@ -261,8 +314,14 @@ export const createConductor = (config: ConductorConfig): Conductor => {
     scheduler(notifySubscribers);
   };
 
-  const markChanged = (key: string) => {
-    stagedChanges.add(key);
+  const readSource = (state: SectionState<unknown>) => {
+    if (!changedSources.delete(state.key) || !state.adapter) {
+      return;
+    }
+    const next = state.adapter.get();
+    if (!isSameValue(state.value, next)) {
+      state.value = next;
+    }
   };
 
   const applyUpdate = (state: SectionState<unknown>, update: Update): boolean => {
@@ -342,11 +401,13 @@ export const createConductor = (config: ConductorConfig): Conductor => {
 
   for (const key of order) {
     const state = sections.get(key);
-    if (!state?.derived) {
+    if (!state) {
       continue;
     }
+    readSource(state);
     computeDerived(state);
   }
+  committing = false;
 
   const runEffects = (changedKeys: string[]) => {
     if (effects.size === 0) {
@@ -375,39 +436,57 @@ export const createConductor = (config: ConductorConfig): Conductor => {
     }
   };
 
-  const commit = () => {
-    if (updates.size === 0 && stagedChanges.size === 0) {
-      return;
-    }
-    const changedKeys: string[] = [];
-
+  const applyPending = (changedKeys: Set<string>) => {
     for (const key of order) {
       const state = sections.get(key);
       if (!state) {
         continue;
       }
-      const update = updates.get(key);
-      if (update && !state.derived) {
-        const changed = applyUpdate(state, update);
-        if (changed) {
-          persistValue(state, state.value);
-          changedKeys.push(key);
-        }
-        updates.delete(key);
-      }
       if (state.derived) {
-        const derivedChanged = computeDerived(state);
-        if (derivedChanged) {
-          changedKeys.push(key);
+        if (computeDerived(state)) {
+          changedKeys.add(key);
         }
+        continue;
+      }
+      const previous = state.value;
+      readSource(state);
+      const update = updates.get(key);
+      if (update) {
+        updates.delete(key);
+        applyUpdate(state, update);
+        // The source may have stored something else than what was written.
+        readSource(state);
+      }
+      if (!Object.is(previous, state.value)) {
+        persistValue(state, state.value);
+        changedKeys.add(key);
       }
     }
+
+    // Writing to one source can change another one that was already read above.
+    if (updates.size > 0 || changedSources.size > 0) {
+      applyPending(changedKeys);
+    }
+  };
+
+  const commit = () => {
+    if (committing || (updates.size === 0 && changedSources.size === 0)) {
+      return;
+    }
+    const changed = new Set<string>();
+    committing = true;
+    try {
+      applyPending(changed);
+    } finally {
+      committing = false;
+    }
+    const changedKeys = [...changed];
 
     if (changedKeys.length > 0) {
       scheduleNotify(changedKeys);
       transactionHistory.unshift({
         label: lastTransactionLabel,
-        touched: [...new Set(changedKeys)],
+        touched: changedKeys,
         timestamp: now()
       });
       if (transactionHistory.length > transactionHistoryLimit) {
@@ -415,7 +494,6 @@ export const createConductor = (config: ConductorConfig): Conductor => {
       }
     }
 
-    stagedChanges.clear();
     lastTransactionLabel = undefined;
     runEffects(changedKeys);
   };
@@ -455,7 +533,6 @@ export const createConductor = (config: ConductorConfig): Conductor => {
       throw new Error(`Cannot set derived section "${key}".`);
     }
     updates.set(key, { type: "set", value });
-    markChanged(key);
   };
 
   const patchSectionValue = (key: string, value: Partial<unknown>) => {
@@ -469,8 +546,7 @@ export const createConductor = (config: ConductorConfig): Conductor => {
     if (state?.derived) {
       throw new Error(`Cannot patch derived section "${key}".`);
     }
-    updates.set(key, { type: "patch", value });
-    markChanged(key);
+    updates.set(key, mergeUpdates(updates.get(key), { type: "patch", value }));
   };
 
   const getSectionValue = <T,>(key: string): T => {
@@ -517,6 +593,7 @@ export const createConductor = (config: ConductorConfig): Conductor => {
 
   const destroy = () => {
     sections.forEach((state) => {
+      state.unsubscribe?.();
       state.adapter?.destroy?.();
       if (state.persistTimer) {
         clearTimeout(state.persistTimer);
@@ -525,6 +602,7 @@ export const createConductor = (config: ConductorConfig): Conductor => {
     });
     sections.clear();
     updates.clear();
+    changedSources.clear();
     effects.clear();
   };
 

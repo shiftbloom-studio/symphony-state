@@ -223,6 +223,27 @@ export const createOrchestratedAdapter = <T,>(
     subscriptions.push(unsubscribe);
   });
 
+  const writeToSource = (
+    target: InstrumentState<T>,
+    source: SourceAdapter<T>,
+    next: T
+  ) => {
+    let notified = false;
+    const unsubscribe = source.subscribe(() => {
+      notified = true;
+    });
+    try {
+      source.set(next);
+    } finally {
+      unsubscribe();
+    }
+    // Some sources (URL params, for one) do not report their own writes.
+    if (!notified) {
+      target.value = next;
+      target.updatedAt = now();
+    }
+  };
+
   const set = (next: T) => {
     const previous = resolved?.value;
     if (config.optimistic) {
@@ -250,8 +271,7 @@ export const createOrchestratedAdapter = <T,>(
           `Write target "${config.writeTo}" does not support write operations.`
         );
       }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (source as any).set(next);
+      writeToSource(target, source, next);
     }
 
     computeResolved("set");
@@ -295,8 +315,7 @@ export const createOrchestratedAdapter = <T,>(
           `Write target "${config.writeTo}" does not support write operations.`
         );
       }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (source as any).set(next);
+      writeToSource(target, source, next);
     }
 
     computeResolved("patch");
