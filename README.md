@@ -231,8 +231,14 @@ const snapshot = postAdapter.getSnapshot();
 import { SymphonyProvider } from "@shiftbloom-studio/symphony-state/react";
 import { conductor } from "./symphony";
 
-export default function RootLayout({ children }) {
-  return <SymphonyProvider conductor={conductor}>{children}</SymphonyProvider>;
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <SymphonyProvider conductor={conductor}>{children}</SymphonyProvider>
+      </body>
+    </html>
+  );
 }
 ```
 
