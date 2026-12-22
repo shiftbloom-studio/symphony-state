@@ -14,7 +14,7 @@ export type QueryAdapterOptions = {
 
 export const createQueryAdapter = <T>(options: QueryAdapterOptions): SourceAdapter<T> => {
   const client = options.queryClient as QueryClientLike & {
-    getQueryState?: (key: unknown) => unknown;
+    getQueryState?: (key: unknown) => { data?: unknown; dataUpdatedAt?: number } | undefined;
   };
   let last: T | undefined;
 
@@ -33,6 +33,25 @@ export const createQueryAdapter = <T>(options: QueryAdapterOptions): SourceAdapt
     set: (next) => {
       options.queryClient.setQueryData(options.queryKey, next);
     },
-    subscribe: (cb: Subscriber) => options.queryClient.getQueryCache().subscribe(cb)
+    subscribe: (cb: Subscriber) => {
+      let seen = client.getQueryState?.(options.queryKey);
+      return client.getQueryCache().subscribe(() => {
+        if (client.getQueryState) {
+          // The cache reports every event of every query. Only new data for this key
+          // counts, also when a refetch brought the same data again.
+          const state = client.getQueryState(options.queryKey);
+          if (
+            !state ||
+            (seen &&
+              Object.is(state.data, seen.data) &&
+              state.dataUpdatedAt === seen.dataUpdatedAt)
+          ) {
+            return;
+          }
+          seen = state;
+        }
+        cb();
+      });
+    }
   };
 };

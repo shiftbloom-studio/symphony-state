@@ -27,6 +27,12 @@
 
   The conductor now subscribes to its sources. Call `conductor.destroy()` when you drop a conductor whose stores live on.
 
+- Fix starting from saved values and data freshness.
+
+  - A `persist` section over a Zustand store keeps the store's actions after a reload. Before, the saved JSON replaced the whole state and the actions were gone. The same holds for `bootstrap` values and `set`.
+  - Persisting `undefined` removes the stored entry. Before, it was stored as the text "undefined" and the next start failed; entries like that are now ignored.
+  - `createQueryAdapter` only reports new data for its own query. Before, any event in the query cache made its value count as fresh, so `staleAfterMs` never took effect while other queries were active.
+
 ## 0.2.1
 
 ### Patch Changes

@@ -20,7 +20,13 @@ const defaultPersist = <T,>(value: T, config: PersistConfig<T>) => {
     return;
   }
   const serialize = config.serialize ?? JSON.stringify;
-  config.storage.setItem(config.key, serialize(value));
+  // JSON.stringify returns undefined for undefined, which storage would keep as text.
+  const raw = serialize(value) as string | undefined;
+  if (raw === undefined) {
+    config.storage.removeItem(config.key);
+    return;
+  }
+  config.storage.setItem(config.key, raw);
 };
 
 const readPersist = <T,>(config: PersistConfig<T>): T | undefined => {
@@ -32,6 +38,10 @@ const readPersist = <T,>(config: PersistConfig<T>): T | undefined => {
     return undefined;
   }
   const deserialize = config.deserialize ?? JSON.parse;
+  // Earlier versions stored undefined as this text.
+  if (raw === "undefined" && deserialize === JSON.parse) {
+    return undefined;
+  }
   return deserialize(raw) as T;
 };
 
@@ -241,7 +251,8 @@ export const createConductor = (config: ConductorConfig): Conductor => {
   for (const [key, state] of sections) {
     state.unsubscribe = state.adapter?.subscribe(() => {
       changedSources.add(key);
-      if (transactionDepth === 0) {
+      // `commit` does not exist yet while the hydration below writes to the sources.
+      if (transactionDepth === 0 && !committing) {
         commit();
       }
     });
