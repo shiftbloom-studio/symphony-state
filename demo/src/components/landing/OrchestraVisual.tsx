@@ -18,7 +18,7 @@ export const OrchestraVisual = () => {
             Your stores stay where they are.
           </h2>
           <p className="mt-6 max-w-sm text-base leading-7 text-text-secondary">
-            You keep TanStack Query, your component state and your URL params. Symphony State only sits between them: it collects their updates, applies them in dependency order and hands React one consistent snapshot.
+            You keep TanStack Query, your component state and your URL params. Symphony State sits between them: it collects their updates, applies them in dependency order and hands React one consistent snapshot.
           </p>
         </div>
 
