@@ -8,7 +8,7 @@ export const Footer = () => (
       <div className="md:col-span-5">
         <Wordmark className="text-xl" />
         <p className="mt-2 max-w-sm leading-6">
-          A small studio in Hamburg that publishes its tools as open source.
+          A studio in Hamburg that publishes its tools as open source.
         </p>
       </div>
       <p className="font-mono text-xs md:col-span-3 md:col-start-7">
